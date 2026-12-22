@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#120d24">
+<title>Săn Linh Thú</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #120d24; color: #fff;
+    font-family: system-ui, sans-serif; touch-action: manipulation; user-select: none; }
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #orb { position: fixed; right: 8px; bottom: calc(12px + env(safe-area-inset-bottom));
+    width: 140px; height: 140px; display: none; }
+  #status { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%;
+    transform: translateX(-50%); background: rgba(18,13,36,.7); padding: 8px 14px;
+    border-radius: 99px; font-size: 14px; white-space: nowrap; display: none; }
+  #screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 28px; text-align: center; background: #120d24; }
+  #screen h1 { font-size: 30px; }
+  #screen p { font-size: 16px; line-height: 1.5; color: #cfc6ee; max-width: 340px; }
+  button { border: 0; border-radius: 99px; padding: 14px 32px; font-size: 18px; font-weight: 700;
+    background: #ffcc4d; color: #2b1a00; }
+  button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<video id="video" autoplay muted playsinline></video>
+<div id="status"></div>
+<canvas id="orb" aria-label="Quả cầu pha lê"></canvas>
+
+<div id="screen">
+  <h1>🔮 Săn Linh Thú</h1>
+  <p id="message">Bật camera sau để bắt đầu. Ảnh chỉ nằm trên máy của bạn.</p>
+  <button id="start">Bật camera</button>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const video = $('video'), orbCanvas = $('orb'), statusEl = $('status');
+let stream = null, started = false, starting = false, orb = null;
+
+function showScreen(text, buttonText = 'Thử lại') {
+  $('message').textContent = text;
+  $('start').textContent = buttonText;
+  $('screen').style.display = 'flex';
+}
+function setStatus(text) {
+  statusEl.textContent = text;
+  statusEl.style.display = text ? 'block' : 'none';
+}
+
+const CAMERA_ERRORS = {
+  NotAllowedError: 'Bạn đã từ chối quyền camera. Chạm biểu tượng ở đầu thanh địa chỉ → Quyền → Camera → Cho phép, rồi bấm "Thử lại".',
+  NotFoundError: 'Máy này không tìm thấy camera.',
+  NotReadableError: 'Camera đang bị app khác dùng. Hãy đóng app đó rồi thử lại.',
+  SecurityError: 'Trình duyệt chặn camera. Hãy mở trang bằng Chrome, địa chỉ bắt đầu bằng https://'
+};
+
+function stopCamera() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+async function startCamera() {
+  if (starting) return;
+  if (!window.isSecureContext) return showScreen('Camera chỉ chạy trên địa chỉ https://. Hãy mở lại bằng link HTTPS.');
+  if (!navigator.mediaDevices?.getUserMedia) return showScreen('Trình duyệt này không hỗ trợ camera. Hãy mở link bằng Chrome (không mở trong Zalo hay Facebook).');
+  starting = true;
+  $('start').disabled = true;
+  try {
+    stopCamera();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    stream.getVideoTracks()[0].onended = () => { stopCamera(); showScreen('Camera vừa bị ngắt.'); };
+    video.srcObject = stream;
+    await video.play();
+    started = true;
+    $('screen').style.display = 'none';
+    await initOrb();
+  } catch (err) {
+    console.error(err);
+    stopCamera();
+    showScreen(CAMERA_ERRORS[err.name] || `Không mở được camera (${err.name}). Hãy thử lại.`);
+  } finally {
+    starting = false;
+    $('start').disabled = false;
+  }
+}
+
+// Quả cầu: khối đa diện có các mặt lục giác (xen vài mặt ngũ giác để khép thành hình cầu)
+function buildHexSphere(THREE) {
+  const ico = new THREE.IcosahedronGeometry(1, 1).attributes.position;
+  const corners = new Map();
+  for (let i = 0; i < ico.count; i += 3) {
+    const tri = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(ico, i + k));
+    const center = tri[0].clone().add(tri[1]).add(tri[2]).normalize();
+    for (const v of tri) {
+      const key = v.toArray().map(n => n.toFixed(3)).join();
+      if (!corners.has(key)) corners.set(key, { normal: v.clone().normalize(), points: [] });
+      corners.get(key).points.push(center);
+    }
+  }
+  const faces = [], colors = [], edges = [];
+  const palette = [0x8fe9ff, 0xb79cff, 0xff9fe0, 0x9dffcf].map(c => new THREE.Color(c));
+  let n = 0;
+  for (const { normal, points } of corners.values()) {
+    const mid = points.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(points.length);
+    const u = points[0].clone().sub(mid).normalize();
+    const w = new THREE.Vector3().crossVectors(normal, u);
+    const angle = p => Math.atan2(p.clone().sub(mid).dot(w), p.clone().sub(mid).dot(u));
+    points.sort((a, b) => angle(a) - angle(b));
+    const color = palette[n++ % palette.length];
+    points.forEach((p, i) => {
+      const q = points[(i + 1) % points.length];
+      for (const v of [mid, p, q]) { faces.push(v.x, v.y, v.z); colors.push(color.r, color.g, color.b); }
+      edges.push(p.x, p.y, p.z, q.x, q.y, q.z);
+    });
+  }
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+  shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  shell.computeVertexNormals();
+  const frame = new THREE.BufferGeometry();
+  frame.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+  return { shell, frame };
+}
+
+async function initOrb() {
+  if (orb) return;
+  try {
+    const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+    const renderer = new THREE.WebGLRenderer({ canvas: orbCanvas, alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(140, 140, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, 1, .1, 10);
+    camera.position.z = 3.8;
+
+    const { shell, frame } = buildHexSphere(THREE);
+    const ball = new THREE.Group();
+    ball.add(
+      new THREE.Mesh(new THREE.OctahedronGeometry(.38), new THREE.MeshBasicMaterial({ color: 0xfff2a8 })),
+      new THREE.Mesh(shell, new THREE.MeshPhongMaterial({
+        vertexColors: true, flatShading: true, transparent: true, opacity: .55,
+        shininess: 120, specular: 0xffffff, depthWrite: false })),
+      new THREE.LineSegments(frame, new THREE.LineBasicMaterial({ color: 0xffffff }))
+    );
+    scene.add(ball, new THREE.AmbientLight(0xffffff, 1.4));
+    const light = new THREE.DirectionalLight(0xffffff, 2.2);
+    light.position.set(2, 3, 4);
+    scene.add(light);
+
+    let boost = 0, last = performance.now();
+    renderer.setAnimationLoop(now => {
+      const dt = Math.min((now - last) / 1000, .05);
+      last = now;
+      boost *= Math.pow(.2, dt);
+      ball.rotation.y += dt * (.8 + boost);
+      ball.rotation.x = .35 + Math.sin(now / 1400) * .15;
+      ball.position.y = Math.sin(now / 600) * .06;
+      renderer.render(scene, camera);
+    });
+    orbCanvas.onclick = () => { boost = 12; navigator.vibrate?.([80, 60, 80, 60, 80]); };
+    orbCanvas.style.display = 'block';
+    orb = ball;
+    setStatus('Chạm vào quả cầu để thử rung');
+    setTimeout(() => setStatus(''), 4000);
+  } catch (err) {
+    console.error(err);
+    setStatus('Không tải được quả cầu 3D. Kiểm tra mạng rồi mở lại.');
+  }
+}
+
+$('start').onclick = startCamera;
+
+// Tắt camera khi rời app, bật lại khi quay về
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCamera();
+  else if (started && !stream) startCamera();
+});
+</script>
+</body>
+</html>
