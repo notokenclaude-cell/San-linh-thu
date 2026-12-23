@@ -51,6 +51,39 @@
   #sizeRow { width: min(100%, 320px); display: flex; gap: 10px; align-items: center; }
   #size { flex: 1; accent-color: #ffcc4d; }
   .row { display: flex; gap: 10px; }
+  #menu { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 12px; z-index: 4; display: flex; gap: 8px; }
+  #menu button { padding: 6px 12px; font-size: 15px; background: rgba(18,13,36,.75); color: #fff; }
+  #editor { width: 100%; }
+  #shelf { width: 100%; min-width: 0; overflow-x: auto; justify-content: safe center; flex: none; }
+  #shelf button { flex: none; }
+  #name { width: min(100%, 320px); padding: 12px 16px; border-radius: 99px; border: 0; font-size: 16px; user-select: text; }
+  .panel { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; background: #120d24;
+    padding: calc(14px + env(safe-area-inset-top)) 14px 14px; }
+  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 20px; }
+  .panel header button { padding: 8px 18px; font-size: 15px; }
+  .note { min-height: 22px; margin: 8px 0; text-align: center; color: #ffcc4d; font-size: 14px; }
+  .grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+  .card { background: #2c2257; border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    align-items: center; text-align: center; font-size: 14px; }
+  .card img, .card canvas { width: 100%; aspect-ratio: 360/440; }
+  .card button { padding: 8px 18px; font-size: 14px; }
+  .card small { color: #cfc6ee; }
+  #viewer { position: fixed; inset: 0; z-index: 11; display: none; align-items: center; justify-content: center; background: #120d24f2; }
+  #viewer img { width: 94%; max-height: 90%; object-fit: contain; }
+  #menu button { white-space: nowrap; }
+  #field { flex: 1; position: relative; overflow: hidden; border-radius: 20px; min-height: 0;
+    background: radial-gradient(circle at 82% 12%, #fff3a0 0 26px, transparent 28px),
+      linear-gradient(#9fdcff 0 28%, #8fd46a 28%, #4f9e3f); }
+  #field span { position: absolute; font-size: 28px; transform: translate(-50%,-50%); pointer-events: none; }
+  .pet { position: absolute; left: 0; top: 0; width: 96px; text-align: center; }
+  .pet img { display: block; width: 96px; height: 117px; transform-origin: 50% 100%; }
+  .pet b { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+    background: #fff; color: #2b1a00; padding: 4px 10px; border-radius: 99px; font-size: 13px; white-space: nowrap; }
+  .pet.say b { display: block; }
+  #tray { display: flex; gap: 8px; overflow-x: auto; min-height: 98px; }
+  #tray button { flex: none; background: #2c2257; border-radius: 14px; padding: 4px; border: 3px solid transparent; color: #fff; }
+  #tray button.on { border-color: #ffcc4d; }
+  #tray img { display: block; width: 62px; height: 76px; }
 </style>
 </head>
 <body>
@@ -75,13 +108,38 @@
     <label id="sizeRow">Cỡ mặt <input id="size" type="range" min="60" max="240" value="130"></label>
     <div class="row"><button id="discard" class="ghost">Bỏ</button><button id="merge">Ghép</button></div>
   </div>
-  <div id="result" class="row"><button id="redo" class="ghost">Chỉnh lại</button><button id="done">Xong</button></div>
+  <div id="result" class="row" style="flex-direction:column;align-items:center">
+    <input id="name" maxlength="20" placeholder="Đặt tên linh thú" autocomplete="off">
+    <div class="row"><button id="redo" class="ghost">Chỉnh lại</button><button id="save">Lưu vào Sổ</button></div>
+    <button id="drop" class="ghost">Bỏ, không lưu</button>
+  </div>
 </div>
+
+<div id="menu"><button id="openBook">📖 Sổ</button><button id="openShop">🛒 Shop</button><button id="openGarden">🌳 Vườn</button></div>
+<div id="book" class="panel">
+  <header><b>📖 Sổ Linh Thú</b><button id="closeBook">Đóng</button></header>
+  <p id="bookNote" class="note"></p>
+  <div id="pets" class="grid"></div>
+</div>
+<div id="shop" class="panel">
+  <header><b>🛒 Shop</b><span id="shopCoins"></span><button id="closeShop">Đóng</button></header>
+  <p id="shopNote" class="note"></p>
+  <div id="goods" class="grid"></div>
+</div>
+<div id="garden" class="panel">
+  <header><b>🌳 Khu vườn</b><button id="closeGarden">Đóng</button></header>
+  <p id="gardenNote" class="note"></p>
+  <div id="field"></div>
+  <p class="note">Chạm ảnh bên dưới để thả vào hoặc gọi về</p>
+  <div id="tray"></div>
+</div>
+<div id="viewer"><img alt="Linh thú"></div>
 
 <div id="screen">
   <h1>🔮 Săn Linh Thú</h1>
-  <p id="message">Bật camera sau để bắt đầu (bản B3). Ảnh chỉ nằm trên máy của bạn.</p>
+  <p id="message">Bật camera sau để bắt đầu (bản B5). Ảnh chỉ nằm trên máy của bạn.</p>
   <button id="start">Bật camera</button>
+  <button id="startBook" class="ghost">📖 Xem Sổ</button>
 </div>
 
 <script type="module">
@@ -238,7 +296,7 @@ async function initDetector() {
   if (detector || loadingDetector) return;
   loadingDetector = true;
   throwBtn.style.display = 'none';
-  setStatus('B3 · Đang tải bộ nhận diện mặt…');
+  setStatus('B4 · Đang tải bộ nhận diện mặt…');
   try {
     const { FilesetResolver, FaceLandmarker } = await import(`${MP}/vision_bundle.mjs`);
     const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
@@ -278,7 +336,8 @@ function findFaces() {
 }
 
 const distance = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
-const idle = () => !throwing && $('studio').style.display !== 'flex';
+const covered = () => ['studio', 'book', 'shop', 'garden'].some(id => $(id).style.display === 'flex');
+const idle = () => !throwing && !covered();
 const asking = () => $('consent').style.display === 'flex';
 
 function forget() {
@@ -288,7 +347,7 @@ function forget() {
 
 function detectLoop() {
   const now = performance.now();
-  if ($('studio').style.display !== 'flex') {
+  if (!covered()) {
     const faces = findFaces();
     let face = null;
     if (target) {
@@ -424,15 +483,50 @@ async function throwBall() {
 
 throwBtn.onclick = throwBall;
 
-// ===== Xu =====
-let coins = 0;
-try { coins = Number(localStorage.getItem('slt-coins')) || 0; } catch {}
-function addCoins(n) {
-  coins += n;
-  $('coins').textContent = `🪙 ${coins} xu`;
-  try { localStorage.setItem('slt-coins', coins); } catch {}
+// ===== Lưu trữ (IndexedDB, chỉ trên máy này) =====
+let coins = 0, owned = [];
+const dbReady = new Promise((resolve, reject) => {
+  const open = indexedDB.open('san-linh-thu', 1);
+  open.onupgradeneeded = () => {
+    open.result.createObjectStore('pets', { keyPath: 'id', autoIncrement: true });
+    open.result.createObjectStore('meta');
+  };
+  open.onsuccess = () => resolve(open.result);
+  open.onerror = () => reject(open.error);
+});
+// Chạy một thao tác và chờ ghi xong
+async function store(name, mode, work) {
+  const db = await dbReady;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(name, mode), request = work(tx.objectStore(name));
+    tx.oncomplete = () => resolve(request?.result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
 }
-addCoins(0);
+function showCoins() {
+  $('coins').textContent = $('shopCoins').textContent = `🪙 ${coins} xu`;
+}
+const saveWallet = () => store('meta', 'readwrite', m => m.put({ coins, owned }, 'wallet'));
+const loaded = (async () => {
+  try {
+    const wallet = await store('meta', 'readonly', m => m.get('wallet'));
+    if (wallet) ({ coins, owned } = wallet);
+    else {
+      try { coins = Number(localStorage.getItem('slt-coins')) || 0; } catch {}   // xu từ bản B3
+      await saveWallet();
+    }
+  } catch (err) {
+    console.error(err);
+    setStatus('Máy không cho lưu dữ liệu (đừng dùng tab ẩn danh)');
+  }
+  showCoins();
+})();
+async function addCoins(n) {
+  await loaded;
+  coins += n;
+  showCoins();
+  saveWallet().catch(err => { console.error(err); setStatus('Không lưu được xu'); });
+}
 
 // ===== Cắt mặt =====
 function cutFace() {
@@ -500,6 +594,75 @@ const BODIES = [
     [[115,85,32],[155,62,40],[205,60,42],[248,88,32]].forEach(([x,y,r]) => oval(g,x,y,r,r,'#ffffff'));
     oval(g,180,162,105,98,'#8ecbff');
     oval(g,118,215,24,15,'#ffb3c8'); oval(g,242,215,24,15,'#ffb3c8');
+  }},
+  { id: 'rabbit', name: 'Thỏ trăng', price: 100, draw(g) {
+    oval(g,135,62,27,62,'#f4f0ff',-.2); oval(g,225,62,27,62,'#f4f0ff',.2);
+    oval(g,135,66,13,45,'#ffb3c8',-.2); oval(g,225,66,13,45,'#ffb3c8',.2);
+    oval(g,258,350,30,30,'#ffffff');
+    oval(g,180,330,75,85,'#f4f0ff'); oval(g,135,410,34,19,'#d9d1f5'); oval(g,225,410,34,19,'#d9d1f5');
+    oval(g,180,335,36,36,'#ffe27a'); oval(g,195,325,31,31,'#f4f0ff');
+    oval(g,180,165,105,98,'#f4f0ff');
+    oval(g,118,218,24,15,'#ffb3c8'); oval(g,242,218,24,15,'#ffb3c8');
+  }},
+  { id: 'frog', name: 'Ếch sen', price: 150, draw(g) {
+    oval(g,180,405,150,28,'#2f8f5b');
+    oval(g,108,360,42,55,'#4fbf55',.5); oval(g,252,360,42,55,'#4fbf55',-.5);
+    oval(g,180,325,80,82,'#6fdc6a'); oval(g,180,340,54,58,'#eaffc2');
+    oval(g,105,80,38,38,'#6fdc6a'); oval(g,255,80,38,38,'#6fdc6a');
+    oval(g,105,72,17,17,'#ffffff'); oval(g,255,72,17,17,'#ffffff');
+    oval(g,105,72,8,8,'#20351c'); oval(g,255,72,8,8,'#20351c');
+    oval(g,180,162,110,98,'#6fdc6a');
+    for (const [x,t] of [[150,-.6],[210,.6],[180,0]]) oval(g,x,52,13,30,'#ff8fc0',t);
+    oval(g,115,218,22,14,'#ff9d8a'); oval(g,245,218,22,14,'#ff9d8a');
+  }},
+  { id: 'owl', name: 'Cú đêm', price: 200, draw(g) {
+    shape(g, '#6a4fb3', [90,130], [65,40,80,30], [135,45,160,80]);
+    shape(g, '#6a4fb3', [270,130], [295,40,280,30], [225,45,200,80]);
+    oval(g,90,320,38,80,'#4b3784',.35); oval(g,270,320,38,80,'#4b3784',-.35);
+    oval(g,180,325,88,92,'#6a4fb3');
+    for (const [x,y] of [[150,305],[180,320],[210,305],[165,345],[195,345],[180,375]]) oval(g,x,y,14,11,'#c9b8ff');
+    oval(g,145,420,26,11,'#ffb02b'); oval(g,215,420,26,11,'#ffb02b');
+    oval(g,180,160,108,100,'#6a4fb3'); oval(g,180,168,88,90,'#c9b8ff');
+    oval(g,180,62,20,20,'#ffe27a'); oval(g,190,55,18,18,'#6a4fb3');
+  }},
+  { id: 'bear', name: 'Gấu tuyết', price: 300, draw(g) {
+    oval(g,98,80,40,40,'#ffffff'); oval(g,262,80,40,40,'#ffffff');
+    oval(g,98,80,20,20,'#bfe3ff'); oval(g,262,80,20,20,'#bfe3ff');
+    oval(g,100,320,32,58,'#e8f3ff',.5); oval(g,260,320,32,58,'#e8f3ff',-.5);
+    oval(g,180,330,88,88,'#ffffff'); oval(g,130,410,38,23,'#e8f3ff'); oval(g,230,410,38,23,'#e8f3ff');
+    oval(g,180,162,110,102,'#ffffff');
+    g.fillStyle = '#ff5c6c'; g.fillRect(100,250,160,32); g.fillRect(215,265,34,85);
+    g.fillStyle = '#ffffff'; g.fillRect(215,315,34,9); g.fillRect(215,332,34,9);
+  }},
+  { id: 'cat', name: 'Mèo sao', price: 400, draw(g) {
+    g.strokeStyle = '#3b3f8f'; g.lineWidth = 28; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(230,385); g.quadraticCurveTo(330,390,305,285); g.stroke();
+    shape(g, '#3b3f8f', [80,140], [65,30,88,32], [140,45,165,75]);
+    shape(g, '#3b3f8f', [280,140], [295,30,272,32], [220,45,195,75]);
+    oval(g,180,330,72,85,'#3b3f8f'); oval(g,145,412,28,17,'#c9ccff'); oval(g,215,412,28,17,'#c9ccff');
+    oval(g,180,160,106,98,'#3b3f8f');
+    for (const [x,y,r] of [[180,48,24],[305,272,18],[180,335,30]]) {
+      g.fillStyle = '#ffe27a'; g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? r * .45 : r;
+        g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      }
+      g.fill();
+    }
+  }},
+  { id: 'dragon', name: 'Rồng kẹo', price: 500, draw(g) {
+    for (const m of [1,-1]) {
+      const X = x => 180 + m * (x - 180);
+      shape(g, '#8fe9ff', [X(120),300], [X(10),190,X(20),290], [X(35),285,X(50),325], [X(70),315,X(80),360], [X(100),340,X(130),350]);
+      shape(g, '#ffd23f', [X(100),105], [X(75),40,X(110),10], [X(115),55,X(150),75]);
+    }
+    shape(g, '#ff7eb6', [225,385], [300,430,335,350], [305,375,240,330]);
+    shape(g, '#ffd23f', [320,362], [340,315,350,330], [360,355,330,365]);
+    oval(g,180,325,76,88,'#ff7eb6'); oval(g,180,340,46,62,'#fff0b8');
+    oval(g,135,410,30,19,'#ff7eb6'); oval(g,225,410,30,19,'#ff7eb6');
+    oval(g,180,162,104,98,'#ff7eb6');
+    for (const [x,y,r] of [[150,68,19],[180,56,23],[210,68,19]]) oval(g,x,y,r,r,'#b06bff');
+    oval(g,118,218,22,14,'#ff4f8b'); oval(g,242,218,22,14,'#ff4f8b');
   }}
 ];
 
@@ -522,15 +685,23 @@ for (const item of BODIES) {
   item.button = button;
   $('shelf').append(button);
 }
-const markShelf = () => BODIES.forEach(b => b.button.classList.toggle('on', b === body));
+const has = item => !item.price || owned.includes(item.id);
+const markShelf = () => BODIES.forEach(b => {
+  b.button.classList.toggle('on', b === body);
+  b.button.style.display = has(b) ? '' : 'none';
+});
+const more = document.createElement('button');
+more.textContent = '🛒 Thêm';
+more.onclick = () => openShop();
+$('shelf').append(more);
 
 function editing(on) {
   $('editor').style.display = on ? 'flex' : 'none';
   $('result').style.display = on ? 'none' : 'flex';
-  $('studioTitle').textContent = on ? 'Kéo mặt để chỉnh vị trí' : 'Linh thú mới! (B4 sẽ lưu vào Sổ)';
+  $('studioTitle').textContent = on ? 'Kéo mặt để chỉnh vị trí' : 'Linh thú mới!';
 }
 function openStudio(face) {
-  faceImage = face; body = BODIES[0]; pos = { x: 180, y: 162 }; $('size').value = 130;
+  faceImage = face; body = BODIES[0]; pos = { x: 180, y: 162 }; $('size').value = 130; $('name').value = '';
   setStatus('');
   $('studio').style.display = 'flex';
   editing(true); markShelf(); paint();
@@ -557,8 +728,208 @@ stage.onpointerup = stage.onpointercancel = () => { drag = null; };
 $('size').oninput = paint;
 $('merge').onclick = () => editing(false);
 $('redo').onclick = () => editing(true);
-$('done').onclick = closeStudio;
-$('discard').onclick = closeStudio;
+$('discard').onclick = $('drop').onclick = () => {
+  if (confirm('Bỏ linh thú này? Ảnh sẽ không được lưu.')) closeStudio();
+};
+
+$('save').onclick = async () => {
+  $('save').disabled = true;
+  try {
+    const image = await new Promise(resolve => stage.toBlob(resolve, 'image/png'));
+    if (!image) throw new Error('toBlob');
+    const name = $('name').value.trim() || body.name;
+    await store('pets', 'readwrite', pets => pets.add({ image, name, date: Date.now() }));
+    closeStudio();
+    setStatus(`Đã lưu "${name}" vào Sổ`);
+  } catch (err) {
+    console.error(err);
+    alert('Không lưu được. Máy có thể đã đầy bộ nhớ hoặc đang dùng tab ẩn danh.');
+  } finally {
+    $('save').disabled = false;
+  }
+};
+
+// ===== Sổ Linh Thú =====
+let urls = [];
+const releaseUrls = () => { urls.forEach(URL.revokeObjectURL); urls = []; };
+function element(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+async function renderBook() {
+  try {
+    const pets = await store('pets', 'readonly', p => p.getAll());
+    releaseUrls();
+    $('pets').replaceChildren(...pets.reverse().map(pet => {
+      const url = URL.createObjectURL(pet.image);
+      urls.push(url);
+      return element('div', { className: 'card' },
+        element('img', { src: url, alt: pet.name, onclick: () => {
+          $('viewer').firstElementChild.src = url;
+          $('viewer').style.display = 'flex';
+        } }),
+        element('b', { textContent: pet.name }),
+        element('small', { textContent: 'Bắt ngày ' + new Date(pet.date).toLocaleDateString('vi-VN') }),
+        element('button', { className: 'ghost', textContent: 'Xóa', onclick: async () => {
+          if (!confirm(`Xóa "${pet.name}"? Không lấy lại được.`)) return;
+          try { await store('pets', 'readwrite', p => p.delete(pet.id)); await renderBook(); }
+          catch (err) { console.error(err); alert('Không xóa được. Hãy thử lại.'); }
+        } }));
+    }));
+    $('bookNote').textContent = pets.length ? `${pets.length} linh thú · chạm ảnh để xem to` : 'Chưa có linh thú nào.';
+  } catch (err) {
+    console.error(err);
+    $('bookNote').textContent = 'Không mở được Sổ trên trình duyệt này.';
+  }
+}
+
+// ===== Shop =====
+function renderShop(note = '') {
+  $('shopNote').textContent = note;
+  $('goods').replaceChildren(...BODIES.filter(item => item.price).map(item => {
+    const thumb = element('canvas', { width: 360, height: 440 });
+    item.draw(thumb.getContext('2d'));
+    return element('div', { className: 'card' }, thumb, element('b', { textContent: item.name }),
+      element('button', { textContent: has(item) ? 'Đã có' : `🪙 ${item.price}`, disabled: has(item),
+        onclick: () => buy(item) }));
+  }));
+}
+
+async function buy(item) {
+  await loaded;
+  if (has(item)) return;
+  if (coins < item.price) return renderShop(`Không đủ xu: còn thiếu ${item.price - coins} xu. Bắt thêm linh thú nhé!`);
+  if (!confirm(`Mua ${item.name} với ${item.price} xu?`)) return;
+  coins -= item.price; owned.push(item.id);
+  try {
+    await saveWallet();
+    renderShop(`Đã mua ${item.name}!`);
+  } catch (err) {
+    console.error(err);
+    coins += item.price; owned.pop();
+    renderShop('Không lưu được, chưa trừ xu.');
+  }
+  showCoins(); markShelf();
+}
+
+async function openShop() {
+  await loaded;
+  renderShop();
+  $('shop').style.display = 'flex';
+}
+$('openShop').onclick = () => { if (throwing) return; forget(); openShop(); };
+$('closeShop').onclick = () => { $('shop').style.display = 'none'; markShelf(); };
+$('openBook').onclick = () => { if (throwing) return; forget(); $('book').style.display = 'flex'; renderBook(); };
+$('closeBook').onclick = () => {
+  $('book').style.display = 'none';
+  releaseUrls(); $('pets').replaceChildren();
+};
+$('startBook').onclick = () => { $('book').style.display = 'flex'; renderBook(); };
+// ===== Khu vườn =====
+const MAX_IN_GARDEN = 8;
+let walkers = [], inGarden = [], gardenUrls = [], frameId = 0;
+
+for (const [icon, x, y] of [['🌳',10,27],['🌲',34,26],['🌷',15,55],['🌸',80,45],['🍄',68,75],['🌼',28,85],['🌷',90,90],['🌸',50,62]]) {
+  $('field').append(element('span', { textContent: icon, style: `left:${x}%;top:${y}%` }));
+}
+// Chọn một điểm ngẫu nhiên trên bãi cỏ (chân linh thú)
+const randomSpot = () => {
+  const w = $('field').clientWidth, h = $('field').clientHeight;
+  return { x: Math.random() * Math.max(0, w - 96), y: h * .34 + Math.random() * (h * .66 - 8) };
+};
+
+function addWalker(id, url, name) {
+  const image = element('img', { src: url, alt: name });
+  const node = element('div', { className: 'pet' }, element('b', { textContent: name }), image);
+  const walker = { id, node, image, ...randomSpot(), goal: randomSpot(), rest: 0, hop: Math.random() * 6,
+    speed: 25 + Math.random() * 30, jump: 0 };
+  image.onclick = () => {
+    walker.jump = 1;
+    node.classList.add('say');
+    setTimeout(() => node.classList.remove('say'), 1500);
+  };
+  $('field').append(node);
+  walkers.push(walker);
+}
+
+function walk(now, last = now) {
+  const dt = Math.min((now - last) / 1000, .05);
+  const h = $('field').clientHeight;
+  for (const a of walkers) {
+    const dx = a.goal.x - a.x, dy = a.goal.y - a.y, d = Math.hypot(dx, dy);
+    let lift = 0, tilt = 0;
+    if (a.rest > 0) a.rest -= dt;
+    else if (d < 3) { a.goal = randomSpot(); a.rest = Math.random() * 1.5; }
+    else {
+      a.x += dx / d * a.speed * dt; a.y += dy / d * a.speed * dt;
+      a.hop += dt * 9;
+      lift = Math.abs(Math.sin(a.hop)) * 10;
+      tilt = Math.sin(a.hop) * 6;
+    }
+    if (a.jump > 0) { a.jump -= dt * 1.5; lift += Math.sin(Math.max(a.jump, 0) * Math.PI) * 50; }
+    const scale = .65 + .45 * (a.y / h);        // càng xa càng nhỏ
+    a.node.style.transform = `translate(${a.x}px, ${a.y - 117 - lift}px)`;
+    a.node.style.zIndex = Math.round(a.y);
+    a.image.style.transform = `scale(${scale}) rotate(${tilt}deg)`;
+  }
+  frameId = requestAnimationFrame(next => walk(next, now));
+}
+
+function closeGarden() {
+  cancelAnimationFrame(frameId);
+  walkers.forEach(a => a.node.remove());
+  walkers = [];
+  gardenUrls.forEach(URL.revokeObjectURL); gardenUrls = [];
+  $('tray').replaceChildren();
+  $('garden').style.display = 'none';
+}
+
+async function openGarden() {
+  closeGarden();
+  $('garden').style.display = 'flex';
+  try {
+    const pets = await store('pets', 'readonly', p => p.getAll());
+    const saved = await store('meta', 'readonly', m => m.get('garden'));
+    // Lần đầu thả sẵn vài con; con đã xóa khỏi Sổ thì tự rời vườn
+    inGarden = (saved ?? pets.slice(-MAX_IN_GARDEN).map(p => p.id)).filter(id => pets.some(p => p.id === id));
+    const note = () => $('gardenNote').textContent = pets.length
+      ? `${inGarden.length}/${Math.min(MAX_IN_GARDEN, pets.length)} đang dạo chơi`
+      : 'Vườn còn trống. Bắt và lưu linh thú vào Sổ trước nhé!';
+    for (const pet of pets) {
+      const url = URL.createObjectURL(pet.image);
+      gardenUrls.push(url);
+      const button = element('button', { className: inGarden.includes(pet.id) ? 'on' : '' },
+        element('img', { src: url, alt: pet.name }));
+      button.onclick = () => {
+        if (inGarden.includes(pet.id)) {
+          inGarden = inGarden.filter(id => id !== pet.id);
+          walkers.filter(a => a.id === pet.id).forEach(a => a.node.remove());
+          walkers = walkers.filter(a => a.id !== pet.id);
+        } else {
+          if (inGarden.length >= MAX_IN_GARDEN) return $('gardenNote').textContent = `Vườn chỉ chứa ${MAX_IN_GARDEN} con. Gọi bớt một con về đã.`;
+          inGarden.push(pet.id);
+          addWalker(pet.id, url, pet.name);
+        }
+        button.classList.toggle('on');
+        note();
+        store('meta', 'readwrite', m => m.put(inGarden, 'garden')).catch(console.error);
+      };
+      $('tray').append(button);
+      if (inGarden.includes(pet.id)) addWalker(pet.id, url, pet.name);
+    }
+    note();
+    frameId = requestAnimationFrame(walk);
+  } catch (err) {
+    console.error(err);
+    $('gardenNote').textContent = 'Không mở được khu vườn trên trình duyệt này.';
+  }
+}
+$('openGarden').onclick = () => { if (throwing) return; forget(); openGarden(); };
+$('closeGarden').onclick = closeGarden;
+
+$('viewer').onclick = () => { $('viewer').style.display = 'none'; };
 $('start').onclick = () => {
   audio ??= new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
