@@ -34,6 +34,23 @@
   button { border: 0; border-radius: 99px; padding: 14px 32px; font-size: 18px; font-weight: 700;
     background: #ffcc4d; color: #2b1a00; }
   button:disabled { opacity: .5; }
+  #coins { position: fixed; top: calc(56px + env(safe-area-inset-top)); right: 12px; z-index: 4;
+    background: rgba(18,13,36,.7); padding: 6px 12px; border-radius: 99px; font-weight: 700; }
+  #consent { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: none; flex-direction: column; gap: 10px;
+    background: #1d1638; border-radius: 24px 24px 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); text-align: center; }
+  #consent p { font-size: 15px; line-height: 1.45; color: #cfc6ee; }
+  .ghost { background: transparent; color: #fff; border: 2px solid #6d6685; }
+  #studio { position: fixed; inset: 0; z-index: 8; display: none; flex-direction: column; align-items: center; gap: 10px;
+    background: #120d24; padding: 14px; overflow: auto; }
+  #stage { width: min(100%, 360px, 46vh); aspect-ratio: 360/440; touch-action: none;
+    border-radius: 20px; background: linear-gradient(#2c2257, #4b3a86); flex: none; }
+  #shelf { display: flex; gap: 10px; }
+  #shelf button { background: #2c2257; color: #fff; border-radius: 14px; padding: 6px; font-size: 13px; border: 3px solid transparent; }
+  #shelf button.on { border-color: #ffcc4d; }
+  #shelf canvas { display: block; width: 72px; height: 88px; }
+  #sizeRow { width: min(100%, 320px); display: flex; gap: 10px; align-items: center; }
+  #size { flex: 1; accent-color: #ffcc4d; }
+  .row { display: flex; gap: 10px; }
 </style>
 </head>
 <body>
@@ -43,9 +60,27 @@
 <button id="throw" disabled>Ném</button>
 <canvas id="orb" aria-label="Quả cầu pha lê"></canvas>
 
+<div id="coins"></div>
+<div id="consent">
+  <b>Dành cho người được quét</b>
+  <p>Game sẽ chụp khuôn mặt bạn để ghép vào linh thú hoạt hình. Ảnh chỉ ở trên máy này, không tải lên đâu. Hãy tự bấm chọn.</p>
+  <button id="agree">Tôi đủ 18 tuổi và đồng ý</button>
+  <button id="deny" class="ghost">Không đồng ý</button>
+</div>
+<div id="studio">
+  <b id="studioTitle">Chọn thân linh thú</b>
+  <canvas id="stage" width="360" height="440"></canvas>
+  <div id="editor" class="row" style="flex-direction:column;align-items:center">
+    <div id="shelf"></div>
+    <label id="sizeRow">Cỡ mặt <input id="size" type="range" min="60" max="240" value="130"></label>
+    <div class="row"><button id="discard" class="ghost">Bỏ</button><button id="merge">Ghép</button></div>
+  </div>
+  <div id="result" class="row"><button id="redo" class="ghost">Chỉnh lại</button><button id="done">Xong</button></div>
+</div>
+
 <div id="screen">
   <h1>🔮 Săn Linh Thú</h1>
-  <p id="message">Bật camera sau để bắt đầu (bản B2). Ảnh chỉ nằm trên máy của bạn.</p>
+  <p id="message">Bật camera sau để bắt đầu (bản B3). Ảnh chỉ nằm trên máy của bạn.</p>
   <button id="start">Bật camera</button>
 </div>
 
@@ -187,78 +222,123 @@ async function initOrb() {
   }
 }
 
-// ===== Nhận diện người =====
+// ===== Nhận diện khuôn mặt =====
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+// Các điểm viền khuôn mặt trong lưới 478 điểm của MediaPipe
+const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 const throwBtn = $('throw'), reticle = $('reticle');
-let detector = null, loadingDetector = false, target = null, lastSeen = 0, throwing = false;
+let detector = null, loadingDetector = false, throwing = false, lost = false;
+let target = null;            // khuôn mặt đang khoá
+let lastSeen = 0;
+let consent = null;           // null = chưa hỏi, 'yes', 'no'
+let consentAt = 0, seenSinceConsent = false;
 
 async function initDetector() {
   if (detector || loadingDetector) return;
   loadingDetector = true;
   throwBtn.style.display = 'none';
-  setStatus('B2 · Đang tải bộ nhận diện…');
+  setStatus('B3 · Đang tải bộ nhận diện mặt…');
   try {
-    const { FilesetResolver, ObjectDetector } = await import(`${MP}/vision_bundle.mjs`);
+    const { FilesetResolver, FaceLandmarker } = await import(`${MP}/vision_bundle.mjs`);
     const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
-    detector = await ObjectDetector.createFromOptions(files, {
-      baseOptions: { modelAssetPath: MODEL }, runningMode: 'VIDEO',
-      scoreThreshold: .5, categoryAllowlist: ['person']
+    detector = await FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: MODEL }, runningMode: 'VIDEO', numFaces: 4
     });
     throwBtn.style.display = 'block';
-    setStatus('Hướng camera vào một người');
+    setStatus('Đưa khuôn mặt một người vào khung hình');
     detectLoop();
   } catch (err) {
     console.error(err);
     setStatus('Không tải được bộ nhận diện');
-    showScreen('Không tải được bộ nhận diện người. Kiểm tra mạng rồi bấm "Thử lại".');
+    showScreen('Không tải được bộ nhận diện khuôn mặt. Kiểm tra mạng rồi bấm "Thử lại".');
   } finally {
     loadingDetector = false;
   }
 }
 
-// Đổi khung từ toạ độ video sang toạ độ màn hình (video đang phủ kín kiểu "cover")
-function toScreen(box) {
+// Đổi một khuôn mặt từ toạ độ video sang toạ độ màn hình (video phủ kín kiểu "cover")
+function toFace(landmarks) {
   const vw = video.videoWidth, vh = video.videoHeight;
   const k = Math.max(innerWidth / vw, innerHeight / vh);
   const dx = (innerWidth - vw * k) / 2, dy = (innerHeight - vh * k) / 2;
-  const x1 = Math.max(box.originX * k + dx, 6), y1 = Math.max(box.originY * k + dy, 60);
-  const x2 = Math.min((box.originX + box.width) * k + dx, innerWidth - 6);
-  const y2 = Math.min((box.originY + box.height) * k + dy, innerHeight - 6);
-  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  const points = OVAL.map(i => ({ x: landmarks[i].x * vw, y: landmarks[i].y * vh }));
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const x = Math.min(...xs) * k + dx, y = Math.min(...ys) * k + dy;
+  const w = (Math.max(...xs) - Math.min(...xs)) * k, h = (Math.max(...ys) - Math.min(...ys)) * k;
+  return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, points };
+}
+
+function findFaces() {
+  if (!stream || video.readyState < 2) return [];
+  try {
+    return detector.detectForVideo(video, performance.now()).faceLandmarks.map(toFace)
+      .filter(f => f.w >= 45 && f.cx > 0 && f.cx < innerWidth && f.cy > 0 && f.cy < innerHeight);
+  } catch (err) { console.error(err); return []; }
+}
+
+const distance = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+const idle = () => !throwing && $('studio').style.display !== 'flex';
+const asking = () => $('consent').style.display === 'flex';
+
+function forget() {
+  target = null; consent = null; seenSinceConsent = false;
+  $('consent').style.display = 'none';
 }
 
 function detectLoop() {
-  if (!throwing && stream && video.readyState >= 2) {
-    try {
-      // Ưu tiên người to và gần giữa màn hình
-      let best = null, bestScore = 0;
-      for (const d of detector.detectForVideo(video, performance.now()).detections) {
-        const r = toScreen(d.boundingBox);
-        if (r.w < 40 || r.h < 60) continue;
-        const off = Math.abs(r.x + r.w / 2 - innerWidth / 2) / innerWidth;
-        const score = r.w * r.h * (1 - off);
-        if (score > bestScore) { best = r; bestScore = score; }
+  const now = performance.now();
+  if ($('studio').style.display !== 'flex') {
+    const faces = findFaces();
+    let face = null;
+    if (target) {
+      // Chỉ bám đúng khuôn mặt đã khoá (ở gần vị trí cũ)
+      face = faces.sort((a, b) => distance(a, target) - distance(b, target))[0];
+      if (face && distance(face, target) > target.w * 1.5) face = null;
+    } else {
+      const center = { cx: innerWidth / 2, cy: innerHeight / 2 };
+      face = faces.sort((a, b) => (b.w - distance(b, center) * .3) - (a.w - distance(a, center) * .3))[0];
+    }
+    if (face) {
+      if (!target && idle()) setStatus(consent === 'yes' ? 'Sẵn sàng! Bấm "Ném"' : 'Đã thấy mặt! Bấm "Ném"');
+      target = face; lastSeen = now;
+      if (consent === 'yes') seenSinceConsent = true;
+    } else if (throwing) {
+      if (now - lastSeen > 500) lost = true;
+    } else if (!asking()) {
+      // Vừa đồng ý xong: cho 8 giây để ngắm lại. Sau đó mất mặt 2 giây là phải hỏi lại.
+      const waiting = consent === 'yes' && !seenSinceConsent && now - consentAt < 8000;
+      if (waiting) target = null;
+      else if ((target || consent) && now - lastSeen > 2000) {
+        forget(); setStatus('Đưa khuôn mặt một người vào khung hình');
       }
-      if (best) {
-        if (!target) setStatus('Đã thấy người! Bấm "Ném"');
-        target = best; lastSeen = performance.now();
-      } else if (target && performance.now() - lastSeen > 700) {
-        target = null; setStatus('Hướng camera vào một người');
-      }
-    } catch (err) { console.error(err); }
+    }
   }
-  if (!stream && !throwing) target = null;
   updateHud();
-  setTimeout(detectLoop, 150);
+  setTimeout(detectLoop, 100);
 }
 
+const visible = () => !!target && performance.now() - lastSeen < 400;
+
 function updateHud() {
-  reticle.style.display = target ? 'block' : 'none';
-  if (target) Object.assign(reticle.style, {
+  const show = visible() && idle() || throwing && visible();
+  reticle.style.display = show ? 'block' : 'none';
+  if (show) Object.assign(reticle.style, {
     left: target.x + 'px', top: target.y + 'px', width: target.w + 'px', height: target.h + 'px' });
-  throwBtn.disabled = throwing || !target || !orb;
+  throwBtn.disabled = !idle() || !visible() || !orb || consent === 'no';
 }
+
+$('agree').onclick = () => {
+  consent = 'yes'; consentAt = lastSeen = performance.now(); seenSinceConsent = false;
+  target = null;
+  $('consent').style.display = 'none';
+  setStatus('Đã đồng ý. Ngắm lại rồi bấm "Ném"');
+};
+$('deny').onclick = () => {
+  consent = 'no'; lastSeen = performance.now();
+  $('consent').style.display = 'none';
+  setStatus('Không đồng ý: không chụp, không lưu');
+};
 
 // ===== Ném cầu =====
 let audio = null;
@@ -287,14 +367,14 @@ function burst(x, y, colors) {
 }
 
 async function throwBall() {
-  if (throwing || !target || !orb) return;
-  throwing = true;
+  if (throwing || !visible() || !orb) return;
+  if (consent !== 'yes') { $('consent').style.display = 'flex'; return; }
+  throwing = true; lost = false;
   updateHud();
   setStatus('Ném!');
   const home = orbCanvas.getBoundingClientRect();
   const hx = home.left + home.width / 2, hy = home.top + home.height / 2;
-  // Ngắm vào phần trên của người (đầu và vai)
-  const tx = target.x + target.w / 2, ty = target.y + target.h * .25;
+  const tx = target.cx, ty = target.cy;
   const dx = tx - hx, dy = ty - hy;
   const cx = dx * .2, cy = dy - 220;          // điểm uốn của đường cong
   const at = (t, scale) => `translate(${2 * (1 - t) * t * cx + t * t * dx}px, ${2 * (1 - t) * t * cy + t * t * dy}px) scale(${scale})`;
@@ -303,11 +383,11 @@ async function throwBall() {
   beep(520, .25);
   const flight = orbCanvas.animate(frames, { duration: 800, easing: 'ease-in', fill: 'forwards' });
   await flight.finished;
-  reticle.style.display = 'none';
 
   const rest = at(1, .6);
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 3 && !lost; i++) {
     await wait(350);
+    if (lost) break;
     setStatus(`Đang bắt… ${'●'.repeat(i)}${'○'.repeat(3 - i)}`);
     navigator.vibrate?.(150);
     beep(300 + i * 80);
@@ -316,29 +396,169 @@ async function throwBall() {
   }
   await wait(400);
 
-  if (Math.random() < .6) {
+  // Cắt mặt ngay lúc này; không còn thấy mặt thì coi như trượt
+  let cut = null;
+  const success = !lost && Math.random() < .6;
+  if (success) cut = cutFace();
+  if (cut) {
     burst(tx, ty, ['#ffcc4d', '#fff2a8', '#ff9fe0']);
     [660, 880, 1100].forEach((f, i) => setTimeout(() => beep(f, .2), i * 130));
     navigator.vibrate?.([60, 40, 200]);
-    setStatus('Bắt được rồi! 🎉 (B3 sẽ cắt mặt)');
+    addCoins(50);
+    setStatus('Bắt được rồi! 🎉 +50 xu');
   } else {
     burst(tx, ty, ['#8fe9ff', '#b79cff', '#ffffff', '#9dffcf']);
     beep(140, .4);
     navigator.vibrate?.(300);
-    setStatus('Cầu vỡ rồi! Thử lại nhé');
+    setStatus(lost || success ? 'Mất dấu khuôn mặt, ném trượt!' : 'Cầu vỡ rồi! Thử lại nhé');
   }
   orbCanvas.style.visibility = 'hidden';
   await wait(1600);
   flight.cancel();
   orbCanvas.style.visibility = '';
   orbCanvas.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 300 });
-  target = null;          // tìm lại người cho lượt sau
   throwing = false;
-  setStatus('Hướng camera vào một người');
+  if (cut) { forget(); openStudio(cut); }   // người tiếp theo phải đồng ý lại
   updateHud();
 }
 
 throwBtn.onclick = throwBall;
+
+// ===== Xu =====
+let coins = 0;
+try { coins = Number(localStorage.getItem('slt-coins')) || 0; } catch {}
+function addCoins(n) {
+  coins += n;
+  $('coins').textContent = `🪙 ${coins} xu`;
+  try { localStorage.setItem('slt-coins', coins); } catch {}
+}
+addCoins(0);
+
+// ===== Cắt mặt =====
+function cutFace() {
+  const [face] = findFaces().filter(f => distance(f, target) < target.w * 1.5);
+  if (!face) return null;
+  const xs = face.points.map(p => p.x), ys = face.points.map(p => p.y);
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+  const k = Math.min(1, 480 / h), pad = 8;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * k) + pad * 2; c.height = Math.ceil(h * k) + pad * 2;
+  const g = c.getContext('2d');
+  g.filter = 'blur(3px)';                      // viền mềm
+  g.beginPath();
+  face.points.forEach(p => g.lineTo((p.x - x) * k + pad, (p.y - y) * k + pad));
+  g.fill();
+  g.filter = 'none';
+  g.globalCompositeOperation = 'source-in';
+  g.drawImage(video, x - pad / k, y - pad / k, c.width / k, c.height / k, 0, 0, c.width, c.height);
+  return c;
+}
+
+// ===== Thân linh thú (tự vẽ) =====
+function oval(g, x, y, rx, ry, color, turn = 0) {
+  g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2); g.fill();
+}
+function shape(g, color, start, ...curves) {
+  g.fillStyle = color; g.beginPath(); g.moveTo(...start);
+  curves.forEach(c => g.quadraticCurveTo(...c));
+  g.fill();
+}
+const BODIES = [
+  { id: 'fox', name: 'Cáo lửa', draw(g) {
+    shape(g, '#ff5a1f', [230,370], [360,390,320,230], [345,300,290,290], [310,340,230,330]);
+    shape(g, '#ffd23f', [285,350], [345,340,324,262], [320,310,285,315], [295,330,285,350]);
+    oval(g,180,330,75,85,'#ff8a2b'); oval(g,180,350,45,58,'#fff0d6');
+    oval(g,135,410,30,18,'#7a2e12'); oval(g,225,410,30,18,'#7a2e12');
+    for (const m of [1,-1]) {
+      const X = x => 180 + m * (x - 180);
+      shape(g, '#ff8a2b', [X(90),130], [X(60),20,X(80),10], [X(140),30,X(160),80]);
+      shape(g, '#ffd6a0', [X(95),110], [X(75),45,X(90),38], [X(125),55,X(140),82]);
+    }
+    oval(g,180,160,105,100,'#ff8a2b');
+    shape(g, '#ffd23f', [155,68], [140,30,175,8], [170,35,190,40], [215,45,205,20], [235,55,208,70]);
+    oval(g,125,215,38,28,'#fff0d6'); oval(g,235,215,38,28,'#fff0d6');
+  }},
+  { id: 'turtle', name: 'Rùa rêu', draw(g) {
+    oval(g,180,310,135,115,'#4d6b2c'); 
+    [[75,270],[285,265],[65,340],[295,345],[105,400],[255,402]].forEach(([x,y]) => {
+      oval(g,x,y,26,20,'#7fa83b'); oval(g,x+10,y-10,16,14,'#9cc451'); });
+    oval(g,115,405,32,22,'#8fd46a'); oval(g,245,405,32,22,'#8fd46a');
+    oval(g,180,325,80,85,'#8fd46a'); oval(g,180,340,55,65,'#f4e7a1');
+    g.strokeStyle = '#d3c372'; g.lineWidth = 3;
+    [315,345,375].forEach(y => { g.beginPath(); g.moveTo(135,y); g.quadraticCurveTo(180,y+12,225,y); g.stroke(); });
+    oval(g,180,160,105,100,'#8fd46a');
+    oval(g,135,68,30,16,'#7fa83b'); oval(g,225,68,30,16,'#7fa83b');
+    g.strokeStyle = '#4d6b2c'; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(180,65); g.quadraticCurveTo(175,40,185,28); g.stroke();
+    oval(g,208,24,27,13,'#b6e35a',-.4); oval(g,162,32,22,11,'#9cc451',.5);
+  }},
+  { id: 'bird', name: 'Chim mây', draw(g) {
+    for (const m of [1,-1]) [[75,305,38],[48,278,30],[50,325,26],[85,345,24]].forEach(([x,y,r]) =>
+      oval(g,180 + m * (x - 180),y,r,r,'#ffffff'));
+    g.fillStyle = '#ffa62b'; [130,200].forEach(x => { g.fillRect(x+10,385,10,30); oval(g,x+15,416,24,9,'#ffa62b'); });
+    oval(g,180,320,85,88,'#8ecbff'); oval(g,180,345,55,55,'#e8f6ff');
+    [[115,85,32],[155,62,40],[205,60,42],[248,88,32]].forEach(([x,y,r]) => oval(g,x,y,r,r,'#ffffff'));
+    oval(g,180,162,105,98,'#8ecbff');
+    oval(g,118,215,24,15,'#ffb3c8'); oval(g,242,215,24,15,'#ffb3c8');
+  }}
+];
+
+const stage = $('stage'), sg = stage.getContext('2d');
+let faceImage = null, body = BODIES[0], pos = { x: 180, y: 162 }, drag = null;
+
+function paint() {
+  sg.clearRect(0, 0, 360, 440);
+  body.draw(sg);
+  if (!faceImage) return;
+  const w = Number($('size').value), h = w * faceImage.height / faceImage.width;
+  sg.drawImage(faceImage, pos.x - w / 2, pos.y - h / 2, w, h);
+}
+for (const item of BODIES) {
+  const button = document.createElement('button'), thumb = document.createElement('canvas');
+  thumb.width = 360; thumb.height = 440;
+  item.draw(thumb.getContext('2d'));
+  button.append(thumb, item.name);
+  button.onclick = () => { body = item; markShelf(); paint(); };
+  item.button = button;
+  $('shelf').append(button);
+}
+const markShelf = () => BODIES.forEach(b => b.button.classList.toggle('on', b === body));
+
+function editing(on) {
+  $('editor').style.display = on ? 'flex' : 'none';
+  $('result').style.display = on ? 'none' : 'flex';
+  $('studioTitle').textContent = on ? 'Kéo mặt để chỉnh vị trí' : 'Linh thú mới! (B4 sẽ lưu vào Sổ)';
+}
+function openStudio(face) {
+  faceImage = face; body = BODIES[0]; pos = { x: 180, y: 162 }; $('size').value = 130;
+  setStatus('');
+  $('studio').style.display = 'flex';
+  editing(true); markShelf(); paint();
+}
+function closeStudio() {
+  faceImage = null; paint();          // xoá mặt khỏi bộ nhớ
+  $('studio').style.display = 'none';
+  setStatus('Đưa khuôn mặt một người vào khung hình');
+}
+stage.onpointerdown = e => {
+  if ($('editor').style.display === 'none') return;
+  stage.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY };
+};
+stage.onpointermove = e => {
+  if (!drag) return;
+  const k = 360 / stage.clientWidth;
+  pos.x = Math.max(0, Math.min(360, pos.x + (e.clientX - drag.x) * k));
+  pos.y = Math.max(0, Math.min(440, pos.y + (e.clientY - drag.y) * k));
+  drag = { x: e.clientX, y: e.clientY };
+  paint();
+};
+stage.onpointerup = stage.onpointercancel = () => { drag = null; };
+$('size').oninput = paint;
+$('merge').onclick = () => editing(false);
+$('redo').onclick = () => editing(true);
+$('done').onclick = closeStudio;
+$('discard').onclick = closeStudio;
 $('start').onclick = () => {
   audio ??= new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
